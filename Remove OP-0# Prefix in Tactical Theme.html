@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>QUEST HUD // Tactical Objective Tracker</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Rajdhani (Tactical HUD), Cinzel (Skyrim-style headers), Share Tech Mono (CoD Military), MedievalSharp (Knightly Zelda), Inter (Clean legibility) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&family=MedievalSharp&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <!-- Tone.js for subtle synthesized HUD UI audio feedback (no external audio files needed) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    /* ==========================================================================
+       THEME VARIABLES & TACTICAL HUD STYLING
+       ========================================================================== */
+    :root {
+      /* Default Theme: Skyrim Gold / Dark Obsidian */
+      --bg-primary: #0b0c0e;
+      --bg-surface: rgba(20, 22, 26, 0.88);
+      --bg-surface-elevated: rgba(30, 33, 39, 0.95);
+      --border-subtle: rgba(212, 175, 55, 0.22);
+      --border-strong: rgba(212, 175, 55, 0.65);
+      --accent-primary: #d4af37;
+      --accent-secondary: #f3e5ab;
+      --accent-glow: rgba(212, 175, 55, 0.25);
+      --text-primary: #f4f1ea;
+      --text-secondary: #a39e93;
+      --text-muted: #68645e;
+      --badge-main: #d4af37;
+      --badge-side: #7ea8be;
+      --badge-daily: #8fbc8f;
+      --font-display: 'Cinzel', serif;
+      --font-hud: 'Rajdhani', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    /* Theme 2: Tactical (Call of Duty Military Ops - Matte Black, Night-Vision Green & Tactical Amber) */
+    [data-theme="spiderman"] {
+      --bg-primary: #060807;
+      --bg-surface: rgba(12, 16, 14, 0.94);
+      --bg-surface-elevated: rgba(18, 24, 21, 0.98);
+      --border-subtle: rgba(74, 222, 128, 0.22);
+      --border-strong: rgba(74, 222, 128, 0.72);
+      --accent-primary: #4ade80;
+      --accent-secondary: #f59e0b;
+      --accent-glow: rgba(74, 222, 128, 0.22);
+      --text-primary: #e2fbe8;
+      --text-secondary: #86a392;
+      --text-muted: #4b6154;
+      --badge-main: #f59e0b;
+      --badge-side: #4ade80;
+      --badge-daily: #38bdf8;
+      --font-display: 'Share Tech Mono', monospace;
+      --font-hud: 'Share Tech Mono', monospace;
+      --font-body: 'Rajdhani', sans-serif;
+    }
+
+    /* Theme 3: Knightly Realm (Zelda-inspired Royal Emerald, Gold Crest & Illuminated Tome) */
+    [data-theme="animus"] {
+      --bg-primary: #0c1310;
+      --bg-surface: rgba(20, 31, 26, 0.92);
+      --bg-surface-elevated: rgba(28, 43, 36, 0.97);
+      --border-subtle: rgba(234, 179, 8, 0.28);
+      --border-strong: rgba(250, 204, 21, 0.78);
+      --accent-primary: #eab308;
+      --accent-secondary: #34d399;
+      --accent-glow: rgba(234, 179, 8, 0.26);
+      --text-primary: #fef9c3;
+      --text-secondary: #b7c9b8;
+      --text-muted: #687d6b;
+      --badge-main: #facc15;
+      --badge-side: #34d399;
+      --badge-daily: #60a5fa;
+      --font-display: 'Cinzel', serif;
+      --font-hud: 'MedievalSharp', cursive;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background-color 0.3s ease, color 0.3s ease;
+      background-image:
+        radial-gradient(circle at 50% 0%, var(--accent-glow), transparent 60%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+
+    .font-display-theme {
+      font-family: var(--font-display);
+    }
+
+    .font-hud {
+      font-family: var(--font-hud);
+    }
+
+    /* Tactical Chamfered Corner Card */
+    .hud-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      position: relative;
+      transition: border-color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
+    }
+
+    .hud-card::before,
+    .hud-card::after {
+      content: '';
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: var(--accent-primary);
+      border-style: solid;
+      pointer-events: none;
+      opacity: 0.75;
+    }
+
+    .hud-card::before {
+      top: -1px;
+      left: -1px;
+      border-width: 2px 0 0 2px;
+    }
+
+    .hud-card::after {
+      bottom: -1px;
+      right: -1px;
+      border-width: 0 2px 2px 0;
+    }
+
+    .hud-card-active {
+      border-color: var(--border-strong);
+      box-shadow: 0 8px 30px -10px var(--accent-glow);
+    }
+
+    /* ==========================================================================
+       DISTINCT LAYOUT OVERRIDES FOR TACTICAL (CoD) & KNIGHTLY (Zelda)
+       ========================================================================== */
+
+    /* Tactical (Call of Duty) Layout Overrides */
+    [data-theme="spiderman"] body,
+    body[data-theme="spiderman"] {
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(74, 222, 128, 0.14), transparent 55%),
+        repeating-linear-gradient(0deg, rgba(74, 222, 128, 0.03) 0px, rgba(74, 222, 128, 0.03) 1px, transparent 1px, transparent 4px);
+      background-size: 100% 100%, 100% 4px;
+    }
+
+    [data-theme="spiderman"] .hud-card {
+      border-radius: 2px !important;
+      border-left: 4px solid var(--accent-primary);
+      background: linear-gradient(135deg, rgba(14, 19, 16, 0.96) 0%, rgba(8, 11, 9, 0.98) 100%);
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85);
+    }
+
+    [data-theme="spiderman"] .hud-card::before {
+      width: 16px;
+      height: 2px;
+      border-width: 2px 0 0 0;
+    }
+
+    [data-theme="spiderman"] .hud-card::after {
+      width: 16px;
+      height: 2px;
+      border-width: 0 0 2px 0;
+    }
+
+    [data-theme="spiderman"] .tactical-checkbox {
+      transform: rotate(0deg);
+      border-radius: 2px;
+      border-width: 1.5px;
+    }
+
+    [data-theme="spiderman"] .tactical-checkbox svg {
+      transform: rotate(0deg);
+    }
+
+    /* Knightly Realm (Zelda) Layout Overrides */
+    [data-theme="animus"] body,
+    body[data-theme="animus"] {
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.18), transparent 65%),
+        radial-gradient(circle at 85% 90%, rgba(52, 211, 153, 0.1), transparent 50%);
+      background-size: 100% 100%, 100% 100%;
+    }
+
+    [data-theme="animus"] .hud-card {
+      border-radius: 16px !important;
+      border: 1.5px solid var(--border-strong);
+      background: linear-gradient(180deg, rgba(24, 38, 31, 0.95) 0%, rgba(14, 23, 19, 0.97) 100%);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), inset 0 0 0 3px rgba(234, 179, 8, 0.08);
+    }
+
+    [data-theme="animus"] .hud-card::before,
+    [data-theme="animus"] .hud-card::after {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+    }
+
+    [data-theme="animus"] .tactical-checkbox {
+      border-radius: 4px;
+    }
+
+    /* Diamond Waypoint Icon Animation */
+    @keyframes pulseDiamond {
+      0%, 100% { transform: rotate(45deg) scale(1); opacity: 1; }
+      50% { transform: rotate(45deg) scale(1.15); opacity: 0.85; }
+    }
+
+    .waypoint-diamond {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 1.5px solid var(--accent-primary);
+      background-color: var(--accent-primary);
+      transform: rotate(45deg);
+      box-shadow: 0 0 10px var(--accent-primary);
+      flex-shrink: 0;
+    }
+
+    .waypoint-diamond-hollow {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border: 1.5px solid var(--text-muted);
+      background-color: transparent;
+      transform: rotate(45deg);
+      flex-shrink: 0;
+    }
+
+    .waypoint-pulse {
+      animation: pulseDiamond 2.4s infinite ease-in-out;
+    }
+
+    /* Sub-Objective Checkbox Styling */
+    .sub-obj-row {
+      transition: all 0.2s ease;
+    }
+    .sub-obj-row:active {
+      transform: scale(0.99);
+    }
+
+    .tactical-checkbox {
+      width: 24px;
+      height: 24px;
+      border: 1.5px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: rotate(45deg);
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      flex-shrink: 0;
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    .tactical-checkbox.checked {
+      background: var(--accent-primary);
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .tactical-checkbox svg {
+      transform: rotate(-45deg);
+    }
+
+    /* Objective Toast Banner Animation */
+    @keyframes slideDownFade {
+      0% { opacity: 0; transform: translate(-50%, -18px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -12px); }
+    }
+
+    .hud-toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--accent-primary);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7), 0 0 15px var(--accent-glow);
+      animation: slideDownFade 2.4s forwards ease-in-out;
+      pointer-events: none;
+    }
+
+    /* Custom Scrollbar for Filter Tabs */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body data-theme="skyrim" class="pb-16 selection:bg-amber-500/30">
+
+  <!-- ========================================================================
+       TOP HUD NAVIGATION BAR (Switches between Completion HUD & Management Log)
+       ======================================================================== -->
+  <header class="sticky top-0 z-40 border-b backdrop-blur-md" style="background: rgba(10, 12, 15, 0.88); border-color: var(--border-subtle);">
+    <div class="max-w-3xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+      
+      <!-- Brand / Compass Emblem -->
+      <div class="flex items-center gap-2.5">
+        <div id="brand-emblem-box" class="w-8 h-8 flex items-center justify-center border rounded" style="border-color: var(--border-strong); background: rgba(255,255,255,0.03);">
+          <span class="waypoint-diamond waypoint-pulse"></span>
+        </div>
+        <div>
+          <div id="brand-subtitle" class="font-hud text-xs tracking-[0.2em] uppercase" style="color: var(--accent-primary);">SYSTEM // HUD</div>
+          <div id="brand-title" class="font-display-theme text-sm sm:text-base font-bold tracking-wider leading-none">OBJECTIVES</div>
+        </div>
+      </div>
+
+      <!-- Primary Two-Screen Switcher -->
+      <nav class="flex items-center p-1 rounded-lg border" style="background: rgba(0,0,0,0.45); border-color: var(--border-subtle);" role="tablist">
+        <button id="nav-hud-btn" onclick="switchScreen('hud')" role="tab" aria-selected="true"
+          class="font-hud px-3.5 sm:px-5 py-1.5 rounded-md text-sm sm:text-base font-bold tracking-wider uppercase transition-all flex items-center gap-2">
+          <span class="w-2 h-2 rotate-45 inline-block" style="background: currentColor;"></span>
+          <span>Active HUD</span>
+          <span id="nav-active-count" class="text-xs px-1.5 py-0.2 rounded font-bold" style="background: var(--accent-glow); color: var(--accent-primary);">0</span>
+        </button>
+
+        <button id="nav-log-btn" onclick="switchScreen('log')" role="tab" aria-selected="false"
+          class="font-hud px-3.5 sm:px-5 py-1.5 rounded-md text-sm sm:text-base font-bold tracking-wider uppercase transition-all flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+          </svg>
+          <span>Quest Log</span>
+        </button>
+      </nav>
+
+      <!-- Settings / Sound & Backup Trigger -->
+      <button onclick="toggleSettingsModal(true)" aria-label="HUD Settings and Backup"
+        class="p-2.5 rounded-lg border transition-colors hover:bg-white/5"
+        style="border-color: var(--border-subtle); color: var(--text-secondary);">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Container for "OBJECTIVE UPDATED" / "QUEST COMPLETED" feedback -->
+  <div id="toast-container"></div>
+
+  <!-- ========================================================================
+       MAIN VIEWPORT CONTAINER
+       ======================================================================== -->
+  <main class="max-w-3xl mx-auto px-3 sm:px-5 pt-5">
+
+    <!-- ======================================================================
+         SCREEN 1: ACTIVE HUD (DISTRACTION-FREE COMPLETION VIEW)
+         ====================================================================== -->
+    <section id="screen-hud" class="space-y-5">
+      
+      <!-- Ambient HUD Status Bar + Theme Switcher -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b" style="border-color: var(--border-subtle);">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-hud uppercase tracking-[0.22em]" style="color: var(--accent-primary);">CURRENTLY TRACKING</span>
+            <span class="h-px w-8 inline-block" style="background: var(--border-strong);"></span>
+          </div>
+          <h1 class="font-display-theme text-xl sm:text-2xl font-bold tracking-wide mt-0.5" id="hud-header-summary">
+            Active Objectives
+          </h1>
+        </div>
+
+        <!-- Quick Game HUD Skin Switcher -->
+        <div class="flex items-center gap-1.5 self-start sm:self-auto p-1 rounded-lg border" style="background: var(--bg-surface); border-color: var(--border-subtle);">
+          <button onclick="setTheme('skyrim')" id="theme-btn-skyrim"
+            class="font-hud text-xs font-bold uppercase tracking-wider px-2.5 py-1.5 rounded transition-all">
+            Obsidian
+          </button>
+          <button onclick="setTheme('spiderman')" id="theme-btn-spiderman"
+            class="font-hud text-xs font-bold uppercase tracking-wider px-2.5 py-1.5 rounded transition-all">
+            Tactical
+          </button>
+          <button onclick="setTheme('animus')" id="theme-btn-animus"
+            class="font-hud text-xs font-bold uppercase tracking-wider px-2.5 py-1.5 rounded transition-all">
+            Knight
+          </button>
+        </div>
+      </div>
+
+      <!-- Theme-Specific Tactical / Knightly Banner Strip (Hidden on Obsidian) -->
+      <div id="theme-banner-strip" class="hidden"></div>
+
+      <!-- Active Tracked Quests List -->
+      <div id="hud-quests-container" class="space-y-4">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+    </section>
+
+    <!-- ======================================================================
+         SCREEN 2: QUEST LOG (FULL MANAGEMENT & CREATION VIEW)
+         ====================================================================== -->
+    <section id="screen-log" class="hidden space-y-5">
+      
+      <!-- Quest Log Header & Create Button -->
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-hud uppercase tracking-[0.22em]" style="color: var(--accent-primary);">MISSION DATABASE</div>
+          <h1 class="font-display-theme text-xl sm:text-2xl font-bold tracking-wide">Quest Log</h1>
+        </div>
+
+        <button onclick="openQuestModal()"
+          class="font-hud font-bold uppercase tracking-wider text-sm sm:text-base px-4 py-2.5 rounded-lg flex items-center gap-2 transition-transform active:scale-95 shadow-lg"
+          style="background: var(--accent-primary); color: #090a0d;">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>New Objective</span>
+        </button>
+      </div>
+
+      <!-- Category Filter Tabs -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button onclick="setLogFilter('ALL')" id="filter-ALL"
+          class="log-filter-btn font-hud text-sm font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border whitespace-nowrap transition-all">
+          All Quests
+        </button>
+        <button onclick="setLogFilter('MAIN')" id="filter-MAIN"
+          class="log-filter-btn font-hud text-sm font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border whitespace-nowrap transition-all">
+          Main Quests
+        </button>
+        <button onclick="setLogFilter('SIDE')" id="filter-SIDE"
+          class="log-filter-btn font-hud text-sm font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border whitespace-nowrap transition-all">
+          Side Ops
+        </button>
+        <button onclick="setLogFilter('DAILY')" id="filter-DAILY"
+          class="log-filter-btn font-hud text-sm font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border whitespace-nowrap transition-all">
+          Dailies
+        </button>
+        <button onclick="setLogFilter('COMPLETED')" id="filter-COMPLETED"
+          class="log-filter-btn font-hud text-sm font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg border whitespace-nowrap transition-all">
+          Completed
+        </button>
+      </div>
+
+      <!-- Management Quest List -->
+      <div id="log-quests-container" class="space-y-3.5">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ========================================================================
+       MODAL: CREATE / EDIT OBJECTIVE
+       ======================================================================== -->
+  <div id="quest-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
+    <div class="hud-card hud-card-active w-full max-w-lg rounded-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto" style="background: var(--bg-surface-elevated);">
+      
+      <div class="flex items-center justify-between pb-3 mb-4 border-b" style="border-color: var(--border-subtle);">
+        <div class="flex items-center gap-2.5">
+          <span class="waypoint-diamond"></span>
+          <h2 id="modal-title" class="font-display-theme text-lg sm:text-xl font-bold tracking-wide uppercase">New Objective</h2>
+        </div>
+        <button onclick="closeQuestModal()" class="p-1.5 rounded-lg hover:bg-white/10" style="color: var(--text-secondary);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="quest-form" onsubmit="saveQuestForm(event)" class="space-y-4">
+        <input type="hidden" id="edit-quest-id" value="" />
+
+        <!-- Quest Title -->
+        <div>
+          <label class="block font-hud text-xs font-bold uppercase tracking-widest mb-1.5" style="color: var(--accent-primary);">
+            Objective Title *
+          </label>
+          <input type="text" id="input-quest-title" required placeholder="e.g., Master Tactical Endgame Patterns"
+            class="w-full px-3.5 py-2.5 rounded-lg border text-sm sm:text-base focus:outline-none"
+            style="background: rgba(0,0,0,0.45); border-color: var(--border-subtle); color: var(--text-primary);" />
+        </div>
+
+        <!-- Category & Track Toggle Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-hud text-xs font-bold uppercase tracking-widest mb-1.5" style="color: var(--accent-primary);">
+              Classification
+            </label>
+            <select id="input-quest-category"
+              class="w-full px-3.5 py-2.5 rounded-lg border text-sm font-medium focus:outline-none"
+              style="background: rgba(0,0,0,0.65); border-color: var(--border-subtle); color: var(--text-primary);">
+              <option value="MAIN">MAIN QUEST</option>
+              <option value="SIDE">SIDE OP</option>
+              <option value="DAILY">DAILY</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col justify-end">
+            <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border cursor-pointer select-none"
+              style="background: rgba(0,0,0,0.35); border-color: var(--border-subtle);">
+              <span class="font-hud text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+                <span class="waypoint-diamond" style="width:9px; height:9px;"></span>
+                <span>Track on HUD</span>
+              </span>
+              <input type="checkbox" id="input-quest-tracked" checked class="w-4 h-4 accent-amber-400" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Optional Briefing -->
+        <div>
+          <label class="block font-hud text-xs font-bold uppercase tracking-widest mb-1.5" style="color: var(--text-secondary);">
+            Mission Briefing / Intel (Optional)
+          </label>
+          <textarea id="input-quest-briefing" rows="2" placeholder="Add context, reward notes, or target parameters..."
+            class="w-full px-3.5 py-2 rounded-lg border text-sm focus:outline-none"
+            style="background: rgba(0,0,0,0.45); border-color: var(--border-subtle); color: var(--text-primary);"></textarea>
+        </div>
+
+        <!-- Dynamic Sub-Objectives Builder -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="font-hud text-xs font-bold uppercase tracking-widest" style="color: var(--accent-primary);">
+              Sub-Objectives (Checklist Steps)
+            </label>
+            <button type="button" onclick="addSubObjectiveInput()"
+              class="font-hud text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded border hover:bg-white/5"
+              style="border-color: var(--border-strong); color: var(--accent-primary);">
+              + Add Step
+            </button>
+          </div>
+
+          <div id="sub-objectives-editor" class="space-y-2">
+            <!-- Dynamic inputs injected here -->
+          </div>
+        </div>
+
+        <!-- Modal Footer Actions -->
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t" style="border-color: var(--border-subtle);">
+          <button type="button" onclick="closeQuestModal()"
+            class="font-hud font-bold uppercase tracking-wider text-sm px-4 py-2.5 rounded-lg border"
+            style="border-color: var(--border-subtle); color: var(--text-secondary);">
+            Cancel
+          </button>
+          <button type="submit"
+            class="font-hud font-bold uppercase tracking-wider text-sm px-5 py-2.5 rounded-lg shadow-md"
+            style="background: var(--accent-primary); color: #090a0d;">
+            Save Objective
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: HUD SETTINGS, SOUND & JSON BACKUP
+       ======================================================================== -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm">
+    <div class="hud-card hud-card-active w-full max-w-md rounded-xl p-5 sm:p-6 space-y-5" style="background: var(--bg-surface-elevated);">
+      
+      <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border-subtle);">
+        <h2 class="font-display-theme text-lg font-bold tracking-wide uppercase">System & Data</h2>
+        <button onclick="toggleSettingsModal(false)" class="p-1.5 rounded-lg hover:bg-white/10" style="color: var(--text-secondary);">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Sound Effects Toggle -->
+      <div class="flex items-center justify-between p-3 rounded-lg border" style="background: rgba(0,0,0,0.3); border-color: var(--border-subtle);">
+        <div>
+          <div class="font-hud font-bold uppercase tracking-wider text-sm">HUD Audio Cues</div>
+          <div class="text-xs" style="color: var(--text-secondary);">Synthesized chimes on objective updates</div>
+        </div>
+        <input type="checkbox" id="setting-sound-toggle" onchange="toggleSoundSetting(this.checked)" class="w-5 h-5 accent-amber-400" />
+      </div>
+
+      <!-- Export / Import Data -->
+      <div class="space-y-2.5">
+        <div class="font-hud text-xs font-bold uppercase tracking-widest" style="color: var(--accent-primary);">
+          Save File Portability (JSON)
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="exportQuestsJSON()"
+            class="font-hud font-bold uppercase tracking-wider text-xs py-2.5 px-3 rounded-lg border flex items-center justify-center gap-1.5 hover:bg-white/5"
+            style="border-color: var(--border-strong); color: var(--text-primary);">
+            <span>Export Backup</span>
+          </button>
+          <label class="font-hud font-bold uppercase tracking-wider text-xs py-2.5 px-3 rounded-lg border flex items-center justify-center gap-1.5 hover:bg-white/5 cursor-pointer"
+            style="border-color: var(--border-strong); color: var(--text-primary);">
+            <span>Import Backup</span>
+            <input type="file" accept=".json" onchange="importQuestsJSON(event)" class="hidden" />
+          </label>
+        </div>
+        <p id="backup-status-msg" class="text-xs hidden" style="color: var(--accent-primary);"></p>
+      </div>
+
+      <!-- Restore Sample Quests -->
+      <div class="pt-3 border-t flex items-center justify-between" style="border-color: var(--border-subtle);">
+        <span class="text-xs" style="color: var(--text-secondary);">Need starter missions?</span>
+        <button onclick="loadSampleQuests()"
+          class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded border hover:bg-white/5"
+          style="border-color: var(--border-subtle); color: var(--accent-primary);">
+          + Add Sample Quests
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       APPLICATION LOGIC & STATE MANAGEMENT
+       ======================================================================== -->
+  <script>
+    const STORAGE_KEY = 'quest_hud_objectives_v1';
+    const SETTINGS_KEY = 'quest_hud_settings_v1';
+
+    // Default sample quests loaded on very first launch
+    const DEFAULT_QUESTS = [
+      {
+        id: 'q_main_1',
+        title: 'Forge the Core Morning Protocol',
+        category: 'MAIN',
+        briefing: 'Establish momentum before midday distractions appear on the map.',
+        tracked: true,
+        completed: false,
+        createdAt: Date.now() - 300000,
+        subObjectives: [
+          { id: 's_101', text: 'Hydrate with 500ml water immediately upon waking', done: true },
+          { id: 's_102', text: 'Complete 45 minutes of uninterrupted deep focus work', done: false },
+          { id: 's_103', text: 'Review primary mission priorities for the day', done: false }
+        ]
+      },
+      {
+        id: 'q_side_1',
+        title: 'Tactical Kitchen Resupply',
+        category: 'SIDE',
+        briefing: 'Prepare high-protein rations to avoid mid-week energy depletion.',
+        tracked: true,
+        completed: false,
+        createdAt: Date.now() - 200000,
+        subObjectives: [
+          { id: 's_201', text: 'Inventory pantry and list missing ingredients', done: true },
+          { id: 's_202', text: 'Acquire provisions from local merchant', done: false },
+          { id: 's_203', text: 'Prep 4 sealed meal containers', done: false }
+        ]
+      },
+      {
+        id: 'q_daily_1',
+        title: 'Daily Conditioning & Mobility',
+        category: 'DAILY',
+        briefing: 'Maintain stamina and mobility stats.',
+        tracked: false,
+        completed: false,
+        createdAt: Date.now() - 100000,
+        subObjectives: [
+          { id: 's_301', text: '10-minute dynamic mobility warm-up', done: false },
+          { id: 's_302', text: '30-minute strength or cardio session', done: false }
+        ]
+      }
+    ];
+
+    let state = {
+      quests: [],
+      currentScreen: 'hud', // 'hud' | 'log'
+      logFilter: 'ALL',     // 'ALL' | 'MAIN' | 'SIDE' | 'DAILY' | 'COMPLETED'
+      theme: 'skyrim',      // 'skyrim' | 'spiderman' | 'animus'
+      soundEnabled: true,
+      pendingDeleteId: null
+    };
+
+    // ========================================================================
+    // INITIALIZATION & PERSISTENCE
+    // ========================================================================
+    function initApp() {
+      // Load Settings
+      try {
+        const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+        if (savedSettings) {
+          state.theme = savedSettings.theme || 'skyrim';
+          state.soundEnabled = savedSettings.soundEnabled !== undefined ? savedSettings.soundEnabled : true;
+        }
+      } catch (e) {
+        console.warn('Could not load settings:', e);
+      }
+
+      // Load Quests
+      try {
+        const rawQuests = localStorage.getItem(STORAGE_KEY);
+        if (rawQuests === null) {
+          state.quests = JSON.parse(JSON.stringify(DEFAULT_QUESTS));
+          saveQuests();
+        } else {
+          state.quests = JSON.parse(rawQuests);
+        }
+      } catch (e) {
+        console.error('Error loading quests from localStorage:', e);
+        state.quests = JSON.parse(JSON.stringify(DEFAULT_QUESTS));
+      }
+
+      document.getElementById('setting-sound-toggle').checked = state.soundEnabled;
+      applyTheme(state.theme, false);
+      renderAll();
+    }
+
+    function saveQuests() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.quests));
+      } catch (e) {
+        console.error('Failed to save quests:', e);
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+          theme: state.theme,
+          soundEnabled: state.soundEnabled
+        }));
+      } catch (e) {
+        console.error('Failed to save settings:', e);
+      }
+    }
+
+    // ========================================================================
+    // SYNTHESIZED GAME HUD SOUND EFFECTS (TONE.JS)
+    // ========================================================================
+    function playHudSound(type) {
+      if (!state.soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (Tone.context.state !== 'running') {
+          Tone.start();
+        }
+        const synth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'triangle' },
+          envelope: { attack: 0.01, decay: 0.18, sustain: 0.05, release: 0.4 }
+        }).toDestination();
+        synth.volume.value = -12;
+
+        const now = Tone.now();
+        if (type === 'step') {
+          // Crisp Skyrim/Animus objective tick chime
+          synth.triggerAttackRelease(['D5', 'A5'], '16n', now);
+        } else if (type === 'complete') {
+          // Resonant Quest Completed triad
+          synth.triggerAttackRelease(['D4', 'A4'], '8n', now);
+          synth.triggerAttackRelease(['F#4', 'D5', 'A5'], '4n', now + 0.14);
+        } else if (type === 'track') {
+          // Waypoint pin ping
+          synth.triggerAttackRelease('A5', '32n', now);
+        }
+      } catch (err) {
+        // Silently ignore audio errors if browser blocks autoplay
+      }
+    }
+
+    // ========================================================================
+    // VISUAL HUD TOAST NOTIFICATIONS
+    // ========================================================================
+    function showHudToast(label, subtitle = '') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'hud-toast px-4 py-2.5 rounded-lg flex items-center gap-3 min-w-[240px] max-w-[90vw]';
+      toast.innerHTML = `
+        <span class="waypoint-diamond"></span>
+        <div>
+          <div class="font-hud text-xs font-bold uppercase tracking-[0.2em]" style="color: var(--accent-primary);">${escapeHtml(label)}</div>
+          ${subtitle ? `<div class="text-xs font-medium truncate max-w-[240px]" style="color: var(--text-primary);">${escapeHtml(subtitle)}</div>` : ''}
+        </div>
+      `;
+      container.innerHTML = '';
+      container.appendChild(toast);
+      setTimeout(() => {
+        if (toast.parentNode) toast.remove();
+      }, 2450);
+    }
+
+    // ========================================================================
+    // NAVIGATION & THEME SWITCHING
+    // ========================================================================
+    function switchScreen(screen) {
+      state.currentScreen = screen;
+      const hudSection = document.getElementById('screen-hud');
+      const logSection = document.getElementById('screen-log');
+      const hudBtn = document.getElementById('nav-hud-btn');
+      const logBtn = document.getElementById('nav-log-btn');
+
+      if (screen === 'hud') {
+        hudSection.classList.remove('hidden');
+        logSection.classList.add('hidden');
+        hudBtn.style.background = 'var(--bg-surface-elevated)';
+        hudBtn.style.color = 'var(--accent-primary)';
+        hudBtn.style.border = '1px solid var(--border-strong)';
+        logBtn.style.background = 'transparent';
+        logBtn.style.color = 'var(--text-secondary)';
+        logBtn.style.border = '1px solid transparent';
+      } else {
+        hudSection.classList.add('hidden');
+        logSection.classList.remove('hidden');
+        logBtn.style.background = 'var(--bg-surface-elevated)';
+        logBtn.style.color = 'var(--accent-primary)';
+        logBtn.style.border = '1px solid var(--border-strong)';
+        hudBtn.style.background = 'transparent';
+        hudBtn.style.color = 'var(--text-secondary)';
+        hudBtn.style.border = '1px solid transparent';
+      }
+      renderAll();
+    }
+
+    function setTheme(themeName) {
+      applyTheme(themeName, true);
+    }
+
+    function applyTheme(themeName, persist = true) {
+      state.theme = themeName;
+      document.body.setAttribute('data-theme', themeName);
+
+      ['skyrim', 'spiderman', 'animus'].forEach(t => {
+        const btn = document.getElementById(`theme-btn-${t}`);
+        if (!btn) return;
+        if (t === themeName) {
+          btn.style.background = 'var(--accent-primary)';
+          btn.style.color = '#090a0d';
+        } else {
+          btn.style.background = 'transparent';
+          btn.style.color = 'var(--text-secondary)';
+        }
+      });
+
+      // Update Header Emblem & Titles per theme (Obsidian stays untouched)
+      const emblemBox = document.getElementById('brand-emblem-box');
+      const brandSub = document.getElementById('brand-subtitle');
+      const brandTitle = document.getElementById('brand-title');
+      const navLogLabel = document.querySelector('#nav-log-btn span');
+
+      if (themeName === 'spiderman') {
+        // Call of Duty Tactical Ops Header with Assault Rifle Silhouette
+        emblemBox.innerHTML = `
+          <svg class="w-6 h-6" style="color: var(--accent-primary);" viewBox="0 0 28 24" fill="currentColor">
+            <path d="M2 10h4l1-2h8l1 2h6v2h-2l-1 2h-3l-1 4h-2.5l.8-4H9l-1.5 3.5H5L6.5 13H2v-3zm11-4h3v1.5h-3V6z"/>
+          </svg>`;
+        brandSub.textContent = 'TAC-OPS // ARMORY';
+        brandTitle.textContent = 'MISSION HUD';
+        if (navLogLabel) navLogLabel.textContent = 'Ops Log';
+      } else if (themeName === 'animus') {
+        // Knightly Crest Header (Crossed Swords & Shield Emblem)
+        emblemBox.innerHTML = `
+          <svg class="w-5 h-5" style="color: var(--accent-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3.5v5c0 4.5-3.2 8.2-7 9.5-3.8-1.3-7-5-7-9.5v-5L12 3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v8M9 10h6" />
+          </svg>`;
+        brandSub.textContent = 'ROYAL CHRONICLE';
+        brandTitle.textContent = 'ADVENTURE LOG';
+        if (navLogLabel) navLogLabel.textContent = 'Quests';
+      } else {
+        // Original Obsidian Theme (Unchanged)
+        emblemBox.innerHTML = `<span class="waypoint-diamond waypoint-pulse"></span>`;
+        brandSub.textContent = 'SYSTEM // HUD';
+        brandTitle.textContent = 'OBJECTIVES';
+        if (navLogLabel) navLogLabel.textContent = 'Quest Log';
+      }
+
+      if (persist) {
+        saveSettings();
+        playHudSound('track');
+      }
+      renderAll();
+    }
+
+    function setLogFilter(filter) {
+      state.logFilter = filter;
+      state.pendingDeleteId = null;
+      renderLogScreen();
+    }
+
+    // ========================================================================
+    // QUEST ACTIONS (COMPLETE SUB-OBJECTIVE, TRACK, RESET, DELETE)
+    // ========================================================================
+    function toggleSubObjective(questId, subId) {
+      const quest = state.quests.find(q => q.id === questId);
+      if (!quest) return;
+
+      const sub = quest.subObjectives.find(s => s.id === subId);
+      if (!sub) return;
+
+      sub.done = !sub.done;
+
+      // Check if all sub-objectives are now complete
+      const allDone = quest.subObjectives.length > 0 && quest.subObjectives.every(s => s.done);
+      const wasCompleted = quest.completed;
+      quest.completed = allDone;
+
+      saveQuests();
+      renderAll();
+
+      if (allDone && !wasCompleted) {
+        playHudSound('complete');
+        showHudToast('QUEST COMPLETED', quest.title);
+      } else if (sub.done) {
+        playHudSound('step');
+        showHudToast('OBJECTIVE UPDATED', sub.text);
+      }
+    }
+
+    function toggleQuestTracked(questId) {
+      const quest = state.quests.find(q => q.id === questId);
+      if (!quest) return;
+
+      quest.tracked = !quest.tracked;
+      saveQuests();
+      renderAll();
+      playHudSound('track');
+      showHudToast(
+        quest.tracked ? 'WAYPOINT SET // TRACKED' : 'WAYPOINT REMOVED',
+        quest.title
+      );
+    }
+
+    function clearFromHud(questId) {
+      const quest = state.quests.find(q => q.id === questId);
+      if (!quest) return;
+      quest.tracked = false;
+      saveQuests();
+      renderAll();
+      showHudToast('ARCHIVED TO QUEST LOG', quest.title);
+    }
+
+    function resetQuestProgress(questId) {
+      const quest = state.quests.find(q => q.id === questId);
+      if (!quest) return;
+
+      quest.completed = false;
+      quest.subObjectives.forEach(s => s.done = false);
+      saveQuests();
+      renderAll();
+      playHudSound('track');
+      showHudToast('OBJECTIVE RESET', quest.title);
+    }
+
+    function requestDeleteQuest(questId) {
+      if (state.pendingDeleteId === questId) {
+        state.quests = state.quests.filter(q => q.id !== questId);
+        state.pendingDeleteId = null;
+        saveQuests();
+        renderAll();
+        showHudToast('OBJECTIVE DELETED');
+      } else {
+        state.pendingDeleteId = questId;
+        renderLogScreen();
+      }
+    }
+
+    function cancelDeleteQuest() {
+      state.pendingDeleteId = null;
+      renderLogScreen();
+    }
+
+    // ========================================================================
+    // RENDERING: SCREEN 1 (ACTIVE HUD) & SCREEN 2 (QUEST LOG)
+    // ========================================================================
+    function renderAll() {
+      const activeCount = state.quests.filter(q => q.tracked).length;
+      document.getElementById('nav-active-count').textContent = activeCount;
+
+      renderHudScreen();
+      renderLogScreen();
+    }
+
+    function getCategoryBadgeStyle(category) {
+      if (category === 'MAIN') {
+        return { label: 'MAIN QUEST', color: 'var(--badge-main)' };
+      } else if (category === 'SIDE') {
+        return { label: 'SIDE OP', color: 'var(--badge-side)' };
+      } else {
+        return { label: 'DAILY', color: 'var(--badge-daily)' };
+      }
+    }
+
+    function renderHudScreen() {
+      const container = document.getElementById('hud-quests-container');
+      const headerSummary = document.getElementById('hud-header-summary');
+      const bannerStrip = document.getElementById('theme-banner-strip');
+      const trackedQuests = state.quests.filter(q => q.tracked);
+
+      // Render theme-specific top HUD strip (Obsidian keeps banner hidden)
+      if (state.theme === 'spiderman') {
+        const totalSteps = trackedQuests.reduce((acc, q) => acc + q.subObjectives.length, 0);
+        const doneSteps = trackedQuests.reduce((acc, q) => acc + q.subObjectives.filter(s => s.done).length, 0);
+        bannerStrip.className = 'p-3 border flex items-center justify-between gap-2 text-xs font-hud tracking-widest uppercase';
+        bannerStrip.style.cssText = 'background: rgba(10, 15, 12, 0.92); border-color: var(--border-strong); color: var(--accent-primary);';
+        bannerStrip.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <svg class="w-5 h-5 shrink-0" style="color: var(--accent-primary);" viewBox="0 0 32 24" fill="currentColor">
+              <path d="M1 10h5l1.5-2.5h9l1 2.5h7.5v2h-2.5l-1 2h-3.5l-1 4.5h-2.8l.9-4.5H10l-1.8 4H5.5l1.7-4.5H1V10zm11-4.5h4v1.5h-4V5.5zm14.5 4.5H31v2h-4.5v-2z"/>
+            </svg>
+            <span>LOADOUT: M4A1 CARBINE // ROE: ACTIVE</span>
+          </div>
+          <div style="color: var(--accent-secondary);">MAGS: ${doneSteps}/${totalSteps}</div>
+        `;
+      } else if (state.theme === 'animus') {
+        bannerStrip.className = 'p-3 rounded-xl border flex items-center justify-between gap-2 text-xs font-hud tracking-wider';
+        bannerStrip.style.cssText = 'background: linear-gradient(90deg, rgba(234,179,8,0.12), rgba(52,211,153,0.08), rgba(234,179,8,0.12)); border-color: var(--border-strong); color: var(--text-primary);';
+        bannerStrip.innerHTML = `
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 shrink-0" style="color: var(--accent-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.5 3.5L20.5 9.5M18 2l4 4-11 11-4.5.5.5-4.5L18 2zM3 21l4-4" />
+            </svg>
+            <span>REALM STATUS: CHIVALRIC OATH ACTIVE</span>
+          </div>
+          <span style="color: var(--accent-secondary);">✦ ${trackedQuests.length} ACTIVE QUESTS</span>
+        `;
+      } else {
+        bannerStrip.className = 'hidden';
+        bannerStrip.innerHTML = '';
+      }
+
+      if (state.theme === 'spiderman') {
+        headerSummary.textContent = trackedQuests.length === 1
+          ? '01 // PRIMARY DIRECTIVE'
+          : `${String(trackedQuests.length).padStart(2, '0')} // ACTIVE DIRECTIVES`;
+      } else if (state.theme === 'animus') {
+        headerSummary.textContent = trackedQuests.length === 1
+          ? 'Sacred Quest in Progress'
+          : `${trackedQuests.length} Royal Quests Underway`;
+      } else {
+        headerSummary.textContent = trackedQuests.length === 1
+          ? '1 Active Objective'
+          : `${trackedQuests.length} Active Objectives`;
+      }
+
+      if (trackedQuests.length === 0) {
+        container.innerHTML = `
+          <div class="hud-card rounded-xl p-8 sm:p-12 text-center space-y-4">
+            <div class="w-12 h-12 mx-auto flex items-center justify-center rounded-full border" style="border-color: var(--border-subtle);">
+              <span class="waypoint-diamond-hollow"></span>
+            </div>
+            <div class="space-y-1">
+              <h2 class="font-hud text-lg sm:text-xl font-bold uppercase tracking-[0.18em]" style="color: var(--text-primary);">
+                NO ACTIVE OBJECTIVES TRACKED
+              </h2>
+              <p class="text-sm max-w-md mx-auto" style="color: var(--text-secondary);">
+                Your HUD is clear. Open the Quest Log to create objectives or pin existing missions to your active display.
+              </p>
+            </div>
+            <button onclick="switchScreen('log')"
+              class="font-hud font-bold uppercase tracking-wider text-sm px-5 py-2.5 rounded-lg inline-flex items-center gap-2 transition-transform active:scale-95"
+              style="background: var(--accent-primary); color: #090a0d;">
+              <span>Open Quest Log</span>
+              <span>→</span>
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // ======================================================================
+      // LAYOUT A: TACTICAL (CALL OF DUTY MILITARY OPS HUD)
+      // ======================================================================
+      if (state.theme === 'spiderman') {
+        container.innerHTML = trackedQuests.map((quest) => {
+          const cat = getCategoryBadgeStyle(quest.category);
+          const totalSteps = quest.subObjectives.length;
+          const doneSteps = quest.subObjectives.filter(s => s.done).length;
+          const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : (quest.completed ? 100 : 0);
+
+          return `
+            <article class="hud-card hud-card-active p-4 sm:p-5 space-y-3.5">
+              <!-- Top Military Telemetry Bar -->
+              <div class="flex items-center justify-between gap-2 pb-2 border-b text-xs font-hud uppercase tracking-widest" style="border-color: var(--border-subtle);">
+                <div class="flex items-center gap-2">
+                  <span class="px-1.5 py-0.5 font-bold" style="background: ${cat.color}; color: #050706;">${cat.label}</span>
+                  <span style="color: var(--text-secondary);">COMPLETION: ${progressPct}%</span>
+                </div>
+                <button onclick="clearFromHud('${quest.id}')"
+                  class="px-2 py-0.5 border hover:bg-white/10 transition-colors"
+                  style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                  [ABORT TRACK]
+                </button>
+              </div>
+
+              <!-- Mission Title with Tactical Crosshair Icon -->
+              <!-- Mission Title with Tactical Rifle & Crosshair Icon -->
+              <div class="flex items-start gap-3">
+                <div class="mt-1 p-1.5 border shrink-0 flex items-center justify-center" style="border-color: var(--accent-primary); background: rgba(74,222,128,0.08);">
+                  <svg class="w-5 h-5" style="color: var(--accent-primary);" viewBox="0 0 28 24" fill="currentColor">
+                    <path d="M1 10h4.5l1-2h8.5l1 2h6.5v2h-2l-1 2h-3l-1 4h-2.5l.8-4H9l-1.5 3.5H5L6.5 13H1v-3zm10.5-4h3.5v1.5h-3.5V6zm12 4H27v2h-3.5v-2z"/>
+                  </svg>
+                </div>
+                <div class="flex-1">
+                  <h2 class="font-display-theme text-lg sm:text-xl font-bold uppercase tracking-wider leading-tight" style="color: var(--text-primary);">
+                    ${escapeHtml(quest.title)}
+                  </h2>
+                  ${quest.briefing ? `
+                    <p class="text-xs sm:text-sm mt-1 font-medium" style="color: var(--text-secondary);">
+                      INTEL: ${escapeHtml(quest.briefing)}
+                    </p>
+                  ` : ''}
+                </div>
+              </div>
+
+              <!-- Segmented Tactical Progress Blocks -->
+              <div class="grid gap-1.5" style="grid-template-columns: repeat(${Math.max(totalSteps, 1)}, minmax(0, 1fr));">
+                ${quest.subObjectives.map(s => `
+                  <div class="h-1.5 transition-all duration-300" style="background: ${s.done ? 'var(--accent-primary)' : 'rgba(74,222,128,0.15)'};"></div>
+                `).join('')}
+              </div>
+
+              <!-- Waypoint Targets Checklist -->
+              <div class="space-y-1.5 pt-1">
+                ${quest.subObjectives.map((sub, sIdx) => `
+                  <button type="button" onclick="toggleSubObjective('${quest.id}', '${sub.id}')"
+                    class="sub-obj-row w-full text-left p-2.5 sm:p-3 border flex items-center justify-between gap-3 transition-colors"
+                    style="background: ${sub.done ? 'rgba(0,0,0,0.4)' : 'rgba(74, 222, 128, 0.04)'}; border-color: ${sub.done ? 'rgba(74,222,128,0.12)' : 'var(--border-subtle)'};">
+                    <div class="flex items-center gap-3">
+                      <span class="tactical-checkbox ${sub.done ? 'checked' : ''}">
+                        ${sub.done ? `
+                          <svg class="w-3.5 h-3.5 text-black" fill="none" stroke="currentColor" stroke-width="3.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        ` : ''}
+                      </span>
+                      <span class="text-sm sm:text-base font-semibold tracking-wide ${sub.done ? 'line-through opacity-45' : ''}"
+                        style="color: var(--text-primary);">
+                        ${escapeHtml(sub.text)}
+                      </span>
+                    </div>
+                    <span class="font-hud text-xs shrink-0" style="color: ${sub.done ? 'var(--accent-primary)' : 'var(--text-muted)'};">
+                      ${sub.done ? '[CLEARED]' : `OBJ-0${sIdx + 1}`}
+                    </span>
+                  </button>
+                `).join('')}
+              </div>
+
+              ${quest.completed ? `
+                <div class="p-3 border flex items-center justify-between gap-3" style="background: rgba(74,222,128,0.14); border-color: var(--accent-primary);">
+                  <span class="font-hud font-bold uppercase tracking-widest text-xs sm:text-sm" style="color: var(--accent-primary);">
+                    // OBJECTIVE ACCOMPLISHED — RTB
+                  </span>
+                  <div class="flex items-center gap-2">
+                    ${quest.category === 'DAILY' ? `
+                      <button onclick="resetQuestProgress('${quest.id}')" class="font-hud text-xs font-bold uppercase px-2.5 py-1 border" style="border-color: var(--accent-primary); color: var(--text-primary);">
+                        RE-DEPLOY
+                      </button>
+                    ` : ''}
+                    <button onclick="clearFromHud('${quest.id}')" class="font-hud text-xs font-bold uppercase px-3 py-1" style="background: var(--accent-primary); color: #050706;">
+                      EXTRACT
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('');
+        return;
+      }
+
+      // ======================================================================
+      // LAYOUT B: KNIGHTLY REALM (ZELDA-INSPIRED SWORDS, SHIELDS & CASTLE CRESTS)
+      // ======================================================================
+      if (state.theme === 'animus') {
+        container.innerHTML = trackedQuests.map(quest => {
+          const cat = getCategoryBadgeStyle(quest.category);
+          const totalSteps = quest.subObjectives.length;
+          const doneSteps = quest.subObjectives.filter(s => s.done).length;
+          const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : (quest.completed ? 100 : 0);
+
+          return `
+            <article class="hud-card hud-card-active p-5 sm:p-6 space-y-4">
+              <!-- Centered Royal Crest & Ornate Divider Header -->
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-hud text-xs tracking-wider px-2.5 py-0.5 rounded-full border"
+                  style="color: ${cat.color}; border-color: ${cat.color}; background: rgba(0,0,0,0.35);">
+                  ⚔ ${cat.label}
+                </span>
+                <!-- Decorative Castle / Knightly Crest Emblem -->
+                <div class="flex items-center gap-1.5" style="color: var(--accent-primary);">
+                  <span class="h-px w-6 inline-block" style="background: var(--border-strong);"></span>
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3.5v5c0 4.5-3.2 8.2-7 9.5-3.8-1.3-7-5-7-9.5v-5L12 3z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v8M9 10h6" />
+                  </svg>
+                  <span class="h-px w-6 inline-block" style="background: var(--border-strong);"></span>
+                </div>
+
+                <button onclick="clearFromHud('${quest.id}')"
+                  class="font-hud text-xs px-2.5 py-1 rounded-full border opacity-75 hover:opacity-100 transition-opacity"
+                  style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                  Sheathe
+                </button>
+              </div>
+
+              <!-- Quest Title with Broadsword Emblem -->
+              <div class="text-center space-y-1.5 pt-1">
+                <h2 class="font-display-theme text-lg sm:text-2xl font-bold tracking-wide inline-flex items-center justify-center gap-2.5" style="color: var(--text-primary);">
+                  <svg class="w-5 h-5 shrink-0" style="color: var(--accent-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.5 3.5L20.5 9.5M18 2l4 4-11 11-4.5.5.5-4.5L18 2zM3 21l4-4" />
+                  </svg>
+                  <span>${escapeHtml(quest.title)}</span>
+                </h2>
+                ${quest.briefing ? `
+                  <p class="text-xs sm:text-sm italic max-w-xl mx-auto" style="color: var(--text-secondary);">
+                    "${escapeHtml(quest.briefing)}"
+                  </p>
+                ` : ''}
+              </div>
+
+              <!-- Ornate Progress Meter -->
+              <div class="flex items-center gap-3">
+                <div class="flex-1 h-2 rounded-full p-0.5 border" style="border-color: var(--border-strong); background: rgba(0,0,0,0.45);">
+                  <div class="h-full rounded-full transition-all duration-300" style="width: ${progressPct}%; background: linear-gradient(90deg, var(--accent-secondary), var(--accent-primary));"></div>
+                </div>
+                <span class="font-hud text-xs font-bold shrink-0" style="color: var(--accent-primary);">
+                  ${doneSteps} / ${totalSteps} Trials
+                </span>
+              </div>
+
+              <!-- Knightly Trials / Steps List -->
+              <div class="space-y-2 pt-1">
+                ${quest.subObjectives.map(sub => `
+                  <button type="button" onclick="toggleSubObjective('${quest.id}', '${sub.id}')"
+                    class="sub-obj-row w-full text-left p-3 sm:p-3.5 rounded-xl border flex items-center gap-3.5 transition-colors"
+                    style="background: ${sub.done ? 'rgba(0,0,0,0.28)' : 'rgba(234, 179, 8, 0.05)'}; border-color: ${sub.done ? 'transparent' : 'var(--border-subtle)'};">
+                    
+                    <!-- Shield / Crest Checkbox -->
+                    <span class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-all"
+                      style="background: ${sub.done ? 'var(--accent-primary)' : 'rgba(0,0,0,0.4)'}; border-color: var(--border-strong);">
+                      ${sub.done ? `
+                        <svg class="w-4 h-4 text-black" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      ` : `
+                        <svg class="w-3.5 h-3.5" style="color: var(--accent-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z" />
+                        </svg>
+                      `}
+                    </span>
+
+                    <span class="text-sm sm:text-base font-medium leading-snug ${sub.done ? 'line-through opacity-50' : ''}"
+                      style="color: var(--text-primary);">
+                      ${escapeHtml(sub.text)}
+                    </span>
+                  </button>
+                `).join('')}
+              </div>
+
+              ${quest.completed ? `
+                <div class="mt-3 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style="background: rgba(234, 179, 8, 0.15); border-color: var(--accent-primary);">
+                  <div class="flex items-center gap-2.5">
+                    <span class="text-base" style="color: var(--accent-primary);">♛</span>
+                    <span class="font-display-theme font-bold uppercase tracking-wider text-sm" style="color: var(--accent-primary);">
+                      Quest Fulfilled!
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${quest.category === 'DAILY' ? `
+                      <button onclick="resetQuestProgress('${quest.id}')"
+                        class="font-hud text-xs px-3 py-1.5 rounded-lg border"
+                        style="border-color: var(--accent-primary); color: var(--text-primary); background: rgba(0,0,0,0.4);">
+                        Renew Oath
+                      </button>
+                    ` : ''}
+                    <button onclick="clearFromHud('${quest.id}')"
+                      class="font-hud text-xs font-bold px-3.5 py-1.5 rounded-lg"
+                      style="background: var(--accent-primary); color: #0c1310;">
+                      Claim Victory
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('');
+        return;
+      }
+
+      // ======================================================================
+      // LAYOUT C: OBSIDIAN (ORIGINAL SKYRIM-INSPIRED LAYOUT — COMPLETELY UNCHANGED)
+      // ======================================================================
+      container.innerHTML = trackedQuests.map(quest => {
+        const cat = getCategoryBadgeStyle(quest.category);
+        const totalSteps = quest.subObjectives.length;
+        const doneSteps = quest.subObjectives.filter(s => s.done).length;
+        const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : (quest.completed ? 100 : 0);
+
+        return `
+          <article class="hud-card hud-card-active rounded-xl p-4 sm:p-6 space-y-4">
+            <!-- Top Metadata Row -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                  <span class="font-hud text-xs font-bold uppercase tracking-[0.2em] px-2 py-0.5 rounded border"
+                    style="color: ${cat.color}; border-color: ${cat.color}; background: rgba(0,0,0,0.35);">
+                    ${cat.label}
+                  </span>
+                  <span class="font-hud text-xs font-semibold uppercase tracking-widest" style="color: var(--text-secondary);">
+                    ${doneSteps} / ${totalSteps} STEPS
+                  </span>
+                </div>
+
+                <h2 class="font-display-theme text-lg sm:text-xl font-bold tracking-wide flex items-center gap-3">
+                  <span class="waypoint-diamond waypoint-pulse"></span>
+                  <span>${escapeHtml(quest.title)}</span>
+                </h2>
+              </div>
+
+              <!-- Quick Unpin from HUD button -->
+              <button onclick="clearFromHud('${quest.id}')" title="Unpin from Active HUD"
+                class="font-hud text-xs uppercase tracking-wider px-2.5 py-1 rounded border opacity-70 hover:opacity-100 transition-opacity shrink-0"
+                style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                Untrack
+              </button>
+            </div>
+
+            ${quest.briefing ? `
+              <p class="text-xs sm:text-sm pl-6 border-l-2 leading-relaxed" style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                ${escapeHtml(quest.briefing)}
+              </p>
+            ` : ''}
+
+            <!-- Progress Bar -->
+            <div class="w-full h-1 rounded-full overflow-hidden" style="background: rgba(255,255,255,0.08);">
+              <div class="h-full transition-all duration-300" style="width: ${progressPct}%; background: var(--accent-primary);"></div>
+            </div>
+
+            <!-- Tactile Sub-Objectives Checklist -->
+            <div class="space-y-2 pt-1">
+              ${quest.subObjectives.map(sub => `
+                <button type="button" onclick="toggleSubObjective('${quest.id}', '${sub.id}')"
+                  class="sub-obj-row w-full text-left p-3 sm:p-3.5 rounded-lg border flex items-center gap-3.5 transition-colors"
+                  style="background: ${sub.done ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.03)'}; border-color: ${sub.done ? 'transparent' : 'var(--border-subtle)'};">
+                  
+                  <span class="tactical-checkbox ${sub.done ? 'checked' : ''}">
+                    ${sub.done ? `
+                      <svg class="w-3.5 h-3.5 text-black" fill="none" stroke="currentColor" stroke-width="3.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    ` : ''}
+                  </span>
+
+                  <span class="text-sm sm:text-base font-medium leading-snug transition-all ${sub.done ? 'line-through opacity-50' : ''}"
+                    style="color: var(--text-primary);">
+                    ${escapeHtml(sub.text)}
+                  </span>
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Quest Completed Banner if all steps done -->
+            ${quest.completed ? `
+              <div class="mt-3 p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                style="background: var(--accent-glow); border-color: var(--accent-primary);">
+                <div class="flex items-center gap-2.5">
+                  <span class="waypoint-diamond"></span>
+                  <span class="font-hud font-bold uppercase tracking-[0.18em] text-sm" style="color: var(--accent-primary);">
+                    QUEST COMPLETED
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${quest.category === 'DAILY' ? `
+                    <button onclick="resetQuestProgress('${quest.id}')"
+                      class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded border"
+                      style="border-color: var(--accent-primary); color: var(--text-primary); background: rgba(0,0,0,0.4);">
+                      Reset Daily
+                    </button>
+                  ` : ''}
+                  <button onclick="clearFromHud('${quest.id}')"
+                    class="font-hud text-xs font-bold uppercase tracking-wider px-3.5 py-1.5 rounded"
+                    style="background: var(--accent-primary); color: #090a0d;">
+                    Clear from HUD
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderLogScreen() {
+      // Update filter button styles
+      ['ALL', 'MAIN', 'SIDE', 'DAILY', 'COMPLETED'].forEach(f => {
+        const btn = document.getElementById(`filter-${f}`);
+        if (!btn) return;
+        if (state.logFilter === f) {
+          btn.style.background = 'var(--accent-primary)';
+          btn.style.color = '#090a0d';
+          btn.style.borderColor = 'var(--accent-primary)';
+        } else {
+          btn.style.background = 'var(--bg-surface)';
+          btn.style.color = 'var(--text-secondary)';
+          btn.style.borderColor = 'var(--border-subtle)';
+        }
+      });
+
+      const container = document.getElementById('log-quests-container');
+      let filtered = state.quests;
+
+      if (state.logFilter === 'COMPLETED') {
+        filtered = state.quests.filter(q => q.completed);
+      } else if (state.logFilter !== 'ALL') {
+        filtered = state.quests.filter(q => q.category === state.logFilter && !q.completed);
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="hud-card rounded-xl p-8 text-center space-y-3">
+            <div class="font-hud text-base font-bold uppercase tracking-widest" style="color: var(--text-secondary);">
+              No Objectives in This Category
+            </div>
+            <button onclick="openQuestModal()"
+              class="font-hud text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg border"
+              style="border-color: var(--border-strong); color: var(--accent-primary);">
+              + Create New Objective
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(quest => {
+        const cat = getCategoryBadgeStyle(quest.category);
+        const totalSteps = quest.subObjectives.length;
+        const doneSteps = quest.subObjectives.filter(s => s.done).length;
+        const isConfirmingDelete = state.pendingDeleteId === quest.id;
+
+        return `
+          <div class="hud-card ${quest.tracked ? 'hud-card-active' : ''} rounded-xl p-4 sm:p-5 space-y-3.5">
+            
+            <!-- Header Row: Category + Track on HUD Switch -->
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span class="font-hud text-xs font-bold uppercase tracking-[0.18em] px-2 py-0.5 rounded border"
+                  style="color: ${cat.color}; border-color: ${cat.color}; background: rgba(0,0,0,0.35);">
+                  ${cat.label}
+                </span>
+                ${quest.completed ? `
+                  <span class="font-hud text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    COMPLETED
+                  </span>
+                ` : ''}
+                <span class="font-hud text-xs tracking-wider" style="color: var(--text-secondary);">
+                  (${doneSteps}/${totalSteps})
+                </span>
+              </div>
+
+              <!-- Prominent Track on HUD Toggle -->
+              <button onclick="toggleQuestTracked('${quest.id}')"
+                class="font-hud text-xs sm:text-sm font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border flex items-center gap-2 transition-all active:scale-95"
+                style="background: ${quest.tracked ? 'var(--accent-glow)' : 'rgba(0,0,0,0.4)'}; border-color: ${quest.tracked ? 'var(--accent-primary)' : 'var(--border-subtle)'}; color: ${quest.tracked ? 'var(--accent-primary)' : 'var(--text-secondary)'};">
+                <span class="${quest.tracked ? 'waypoint-diamond' : 'waypoint-diamond-hollow'}" style="width:9px; height:9px;"></span>
+                <span>${quest.tracked ? 'Tracked on HUD' : 'Track on HUD'}</span>
+              </button>
+            </div>
+
+            <!-- Title & Briefing -->
+            <div>
+              <h3 class="font-display-theme text-base sm:text-lg font-bold tracking-wide ${quest.completed ? 'opacity-70' : ''}">
+                ${escapeHtml(quest.title)}
+              </h3>
+              ${quest.briefing ? `
+                <p class="text-xs sm:text-sm mt-1" style="color: var(--text-secondary);">${escapeHtml(quest.briefing)}</p>
+              ` : ''}
+            </div>
+
+            <!-- Compact Sub-Objectives Preview -->
+            <ul class="space-y-1.5 pl-1">
+              ${quest.subObjectives.map(sub => `
+                <li class="flex items-center gap-2.5 text-xs sm:text-sm ${sub.done ? 'line-through opacity-50' : ''}" style="color: var(--text-secondary);">
+                  <span class="w-1.5 h-1.5 rotate-45 inline-block shrink-0"
+                    style="background: ${sub.done ? 'var(--accent-primary)' : 'var(--text-muted)'};"></span>
+                  <span>${escapeHtml(sub.text)}</span>
+                </li>
+              `).join('')}
+            </ul>
+
+            <!-- Management Action Bar -->
+            <div class="pt-3 border-t flex items-center justify-between gap-2 flex-wrap" style="border-color: var(--border-subtle);">
+              <div class="flex items-center gap-2">
+                <button onclick="openQuestModal('${quest.id}')"
+                  class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded border hover:bg-white/5"
+                  style="border-color: var(--border-subtle); color: var(--text-primary);">
+                  Edit
+                </button>
+                <button onclick="resetQuestProgress('${quest.id}')"
+                  class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded border hover:bg-white/5"
+                  style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                  Reset Steps
+                </button>
+              </div>
+
+              <!-- Two-tap inline delete confirmation (no browser alert/confirm) -->
+              <div>
+                ${isConfirmingDelete ? `
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="requestDeleteQuest('${quest.id}')"
+                      class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded bg-red-600 text-white">
+                      Confirm Delete
+                    </button>
+                    <button onclick="cancelDeleteQuest()"
+                      class="font-hud text-xs font-bold uppercase tracking-wider px-2.5 py-1.5 rounded border"
+                      style="border-color: var(--border-subtle); color: var(--text-secondary);">
+                      Cancel
+                    </button>
+                  </div>
+                ` : `
+                  <button onclick="requestDeleteQuest('${quest.id}')"
+                    class="font-hud text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded border border-red-500/30 text-red-400 hover:bg-red-500/10">
+                    Delete
+                  </button>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ========================================================================
+    // MODAL: CREATE & EDIT OBJECTIVE FORM LOGIC
+    // ========================================================================
+    function openQuestModal(questId = null) {
+      const modal = document.getElementById('quest-modal');
+      const titleEl = document.getElementById('modal-title');
+      const idInput = document.getElementById('edit-quest-id');
+      const nameInput = document.getElementById('input-quest-title');
+      const catInput = document.getElementById('input-quest-category');
+      const briefInput = document.getElementById('input-quest-briefing');
+      const trackInput = document.getElementById('input-quest-tracked');
+      const subEditor = document.getElementById('sub-objectives-editor');
+
+      subEditor.innerHTML = '';
+
+      if (questId) {
+        const quest = state.quests.find(q => q.id === questId);
+        if (!quest) return;
+        titleEl.textContent = 'Edit Objective';
+        idInput.value = quest.id;
+        nameInput.value = quest.title;
+        catInput.value = quest.category;
+        briefInput.value = quest.briefing || '';
+        trackInput.checked = quest.tracked;
+
+        quest.subObjectives.forEach(sub => {
+          addSubObjectiveInput(sub.text, sub.done, sub.id);
+        });
+      } else {
+        titleEl.textContent = 'New Objective';
+        idInput.value = '';
+        nameInput.value = '';
+        catInput.value = 'MAIN';
+        briefInput.value = '';
+        trackInput.checked = true;
+        addSubObjectiveInput('');
+        addSubObjectiveInput('');
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => nameInput.focus(), 50);
+    }
+
+    function closeQuestModal() {
+      const modal = document.getElementById('quest-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function addSubObjectiveInput(value = '', done = false, existingId = null) {
+      const subEditor = document.getElementById('sub-objectives-editor');
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-2 sub-input-row';
+      row.dataset.done = done ? 'true' : 'false';
+      row.dataset.subId = existingId || ('s_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+
+      row.innerHTML = `
+        <span class="waypoint-diamond-hollow" style="width:9px; height:9px;"></span>
+        <input type="text" value="${escapeHtml(value)}" placeholder="Step description (e.g., Complete 20 reps)"
+          class="flex-1 px-3 py-2 rounded-lg border text-sm focus:outline-none"
+          style="background: rgba(0,0,0,0.45); border-color: var(--border-subtle); color: var(--text-primary);" />
+        <button type="button" onclick="this.parentElement.remove()" aria-label="Remove step"
+          class="p-2 rounded-lg text-red-400 hover:bg-red-500/10">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      `;
+      subEditor.appendChild(row);
+    }
+
+    function saveQuestForm(event) {
+      event.preventDefault();
+      const id = document.getElementById('edit-quest-id').value;
+      const title = document.getElementById('input-quest-title').value.trim();
+      const category = document.getElementById('input-quest-category').value;
+      const briefing = document.getElementById('input-quest-briefing').value.trim();
+      const tracked = document.getElementById('input-quest-tracked').checked;
+
+      if (!title) return;
+
+      const subRows = document.querySelectorAll('#sub-objectives-editor .sub-input-row');
+      const subObjectives = [];
+      subRows.forEach(row => {
+        const text = row.querySelector('input').value.trim();
+        if (text) {
+          subObjectives.push({
+            id: row.dataset.subId,
+            text,
+            done: row.dataset.done === 'true'
+          });
+        }
+      });
+
+      // Fallback: if user left all steps empty, create one main step mirroring the title
+      if (subObjectives.length === 0) {
+        subObjectives.push({
+          id: 's_' + Date.now(),
+          text: title,
+          done: false
+        });
+      }
+
+      const allDone = subObjectives.every(s => s.done);
+
+      if (id) {
+        const existing = state.quests.find(q => q.id === id);
+        if (existing) {
+          existing.title = title;
+          existing.category = category;
+          existing.briefing = briefing;
+          existing.tracked = tracked;
+          existing.subObjectives = subObjectives;
+          existing.completed = allDone;
+        }
+        showHudToast('OBJECTIVE MODIFIED', title);
+      } else {
+        state.quests.unshift({
+          id: 'q_' + Date.now(),
+          title,
+          category,
+          briefing,
+          tracked,
+          completed: allDone,
+          createdAt: Date.now(),
+          subObjectives
+        });
+        showHudToast('NEW OBJECTIVE ADDED', title);
+      }
+
+      saveQuests();
+      closeQuestModal();
+      renderAll();
+      playHudSound('track');
+    }
+
+    // ========================================================================
+    // SETTINGS, EXPORT/IMPORT JSON & SAMPLE DATA
+    // ========================================================================
+    function toggleSettingsModal(show) {
+      const modal = document.getElementById('settings-modal');
+      document.getElementById('backup-status-msg').classList.add('hidden');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function toggleSoundSetting(enabled) {
+      state.soundEnabled = enabled;
+      saveSettings();
+      if (enabled) playHudSound('step');
+    }
+
+    function exportQuestsJSON() {
+      const dataStr = JSON.stringify(state.quests, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `quest-hud-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      const status = document.getElementById('backup-status-msg');
+      status.textContent = 'Backup JSON exported to your device.';
+      status.classList.remove('hidden');
+    }
+
+    function importQuestsJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!Array.isArray(imported)) throw new Error('Invalid format');
+          state.quests = imported;
+          saveQuests();
+          renderAll();
+          toggleSettingsModal(false);
+          showHudToast('SAVE DATA RESTORED', `${imported.length} Objectives Loaded`);
+        } catch (err) {
+          const status = document.getElementById('backup-status-msg');
+          status.textContent = 'Invalid JSON save file.';
+          status.classList.remove('hidden');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function loadSampleQuests() {
+      const freshSamples = JSON.parse(JSON.stringify(DEFAULT_QUESTS)).map((q, idx) => ({
+        ...q,
+        id: 'q_sample_' + Date.now() + '_' + idx
+      }));
+      state.quests = [...freshSamples, ...state.quests];
+      saveQuests();
+      renderAll();
+      toggleSettingsModal(false);
+      showHudToast('SAMPLE MISSIONS LOADED');
+    }
+
+    // Security helper to safely escape user-entered text
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Boot app on window load
+    window.addEventListener('DOMContentLoaded', () => {
+      initApp();
+      switchScreen('hud');
+    });
+  </script>
+</body>
+</html>
